@@ -1,6 +1,6 @@
 # dtgen User Manual
 
-> Last updated: 2026-12-02T15:38:05+08:00
+> Last updated: 2026-12-02T15:59:41+08:00
 
 `dtgen` is a wrapper for `draw-things-cli generate`:\
 generation parameters are centralized in TOML files, the prompt and output path come from the command line (or the prompt is reconstructed from an image), and everything else (model resolution, recommended settings, the actual generation) is left to `draw-things-cli`.
@@ -272,7 +272,8 @@ a failure on a later round keeps the previous prompt and asks again.
   rename afterwards with your own script if needed.
 - The auto-naming extension comes from `output_ext` in the parameter file, defaulting to `png`;\
   set it to `mp4` or `mov` for video models.
-- Before running, the actual output path is printed to stderr (`dtgen: writing output to ...`).
+- Before running, the resolved parameters are printed to stderr, one per line: model, parameter file, prompt source (the prompt text itself is not printed), output path, then image, negative prompt, steps / cfg / width / height / frames / strength, seed, and every `config`, `backend` and `options` entry;\
+  the last line is `dtgen: writing output to ...`.
 
 ## Metadata Embedding
 
@@ -403,5 +404,7 @@ Local generation by default when omitted.
   The auto-named output file preserves the seed even when embedding is disabled or fails.
 - `dtgen` always passes `--output`, so `draw-things-cli`'s native behavior of "terminal preview only, no file written, when `--output` is omitted" never occurs;\
   to preview in the terminal, pass through `-- --terminal-image`.
+- Non-fatal warnings (unknown parameter-file keys, failed enhancement or interrogation rounds, metadata embedding problems) go to stderr;\
+  when stderr is a terminal they are shown in yellow (`#ffff00`), and setting the `NO_COLOR` environment variable turns the color off.
 - On a parse failure, a missing file, or a missing model or prompt, the tool exits with a non-zero status and explains why on stderr.
 - New `draw-things-cli` options not covered by the parameter file sections can always be passed through after `--`, with no tool changes needed.

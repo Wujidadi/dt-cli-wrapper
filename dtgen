@@ -10,6 +10,7 @@
 
 import argparse
 import json
+import os
 import random
 import re
 import shlex
@@ -91,6 +92,18 @@ XMP_TEMPLATE = """<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="XMP Core 6.0.0">
 </x:xmpmeta>"""
 
 
+WARNING_COLOR = "\033[38;2;255;255;0m"
+RESET_COLOR = "\033[0m"
+
+
+def warn(message):
+    """Non-fatal messages go to stderr, yellow (#ffff00) when stderr is a
+    terminal and NO_COLOR is unset"""
+    if sys.stderr.isatty() and not os.environ.get("NO_COLOR"):
+        message = f"{WARNING_COLOR}{message}{RESET_COLOR}"
+    print(message, file=sys.stderr)
+
+
 def die(message):
     print(f"dtgen: {message}", file=sys.stderr)
     sys.exit(1)
@@ -143,8 +156,7 @@ def load_parameters(value):
         die(f"failed to parse parameter file ({path}): {e}")
     for key in params:
         if key not in KNOWN_TOP_KEYS:
-            print(f'dtgen: warning: unknown key "{key}" in parameter file, ignored',
-                  file=sys.stderr)
+            warn(f'dtgen: warning: unknown key "{key}" in parameter file, ignored')
     return params
 
 
@@ -199,8 +211,7 @@ def enhance_prompt(text, args, params):
         except PromptEnhancerError as e:
             if not interactive:
                 die(f"prompt enhancement failed: {e}")
-            print(f"dtgen: enhancement failed, prompt unchanged: {e}",
-                  file=sys.stderr)
+            warn(f"dtgen: enhancement failed, prompt unchanged: {e}")
         if not args.enhance_only:
             print("----- enhanced prompt -----", file=sys.stderr)
             print(current, file=sys.stderr)
@@ -225,8 +236,7 @@ def enhance_prompt(text, args, params):
                 if entered:
                     instruction = entered
                 else:
-                    print("dtgen: empty instruction, keeping the previous one",
-                          file=sys.stderr)
+                    warn("dtgen: empty instruction, keeping the previous one")
                 break
             if choice == "q":
                 sys.exit(0)
@@ -284,7 +294,7 @@ def interrogate_image(args, params):
         except ImageInterrogatorError as e:
             if not interactive or current is None:
                 die(f"image interrogation failed: {e}")
-            print(f"dtgen: interrogation failed, prompt unchanged: {e}", file=sys.stderr)
+            warn(f"dtgen: interrogation failed, prompt unchanged: {e}")
         if not args.interrogate_only:
             print("----- interrogated prompt -----", file=sys.stderr)
             print(current, file=sys.stderr)
@@ -309,8 +319,7 @@ def interrogate_image(args, params):
                 if entered:
                     instruction = entered
                 else:
-                    print("dtgen: empty instruction, keeping the previous one",
-                          file=sys.stderr)
+                    warn("dtgen: empty instruction, keeping the previous one")
                 break
             if choice == "e":
                 if args.enhance is None and args.enhance_instruction is None:
@@ -328,6 +337,47 @@ def resolve_negative_prompt(args, params):
         path = resolve_named_path(args.negative_prompt_file, PROMPTS_DIR, ".txt")
         return read_text_file(path, "negative prompt file")
     return params.get("negative_prompt")
+
+
+def format_value(value):
+    return json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
+
+
+def describe_prompt_source(args, params):
+    if args.prompt is not None:
+        source = "--prompt"
+    elif args.prompt_file is not None:
+        source = args.prompt_file
+    elif args.interrogate is not None:
+        source = "interrogation"
+    elif "prompt" in params:
+        source = "parameter file"
+    else:
+        source = "prompts/default.txt"
+    if args.enhance is not None or args.enhance_instruction is not None:
+        source += " + enhancement"
+    return source
+
+
+def print_parameters(args, params, model, seed, negative_prompt, prompt_source, output):
+    lines = [f"dtgen: model = {model}"]
+    if args.parameter_file:
+        lines.append(f"dtgen: parameter file = {args.parameter_file}")
+    lines.append(f"dtgen: prompt source = {prompt_source}")
+    lines.append(f"dtgen: output = {output}")
+    lines.append("dtgen: parameters:")
+    if args.image:
+        lines.append(f"  image = {args.image}")
+    if negative_prompt:
+        lines.append(f"  negative_prompt = {negative_prompt}")
+    for key in SAMPLING_FLAGS:
+        if key in params:
+            lines.append(f"  {key} = {params[key]}")
+    lines.append(f"  seed = {seed}")
+    for section in ("config", "backend", "options"):
+        for key, value in params.get(section, {}).items():
+            lines.append(f"  {section}.{key} = {format_value(value)}")
+    print("\n".join(lines), file=sys.stderr)
 
 
 def resolve_output(args, params, seed):
@@ -459,8 +509,7 @@ def build_xmp(prompt, negative_prompt, model, seed, width, height, params):
 def embed_png_metadata(output, prompt, negative_prompt, model, seed, params):
     data = output.read_bytes()
     if not data.startswith(PNG_SIGNATURE) or data[12:16] != b"IHDR":
-        print("dtgen: warning: output is not a PNG, metadata not embedded",
-              file=sys.stderr)
+        warn("dtgen: warning: output is not a PNG, metadata not embedded")
         return
     width, height = struct.unpack(">II", data[16:24])
     pos = 8
@@ -472,8 +521,7 @@ def embed_png_metadata(output, prompt, negative_prompt, model, seed, params):
             break
         pos += 12 + length
     if insert_at is None:
-        print("dtgen: warning: no IDAT chunk found, metadata not embedded",
-              file=sys.stderr)
+        warn("dtgen: warning: no IDAT chunk found, metadata not embedded")
         return
     xmp = build_xmp(prompt, negative_prompt, model, seed, width, height, params)
     itxt = b"XML:com.adobe.xmp\x00\x00\x00\x00\x00" + xmp.encode("utf-8")
@@ -663,6 +711,8 @@ def main():
     if args.dry_run:
         print(shlex.join(cmd))
         return
+    prompt_source = describe_prompt_source(args, params)
+    print_parameters(args, params, model, seed, negative_prompt, prompt_source, output)
     print(f"dtgen: writing output to {output}", file=sys.stderr)
     sys.stderr.flush()
     try:
@@ -674,13 +724,13 @@ def main():
     if not params.get("embed_metadata", True) or output.suffix.lower() != ".png":
         return
     if not output.is_file():
-        print(f"dtgen: warning: expected output not found, "
-              f"metadata not embedded: {output}", file=sys.stderr)
+        warn(f"dtgen: warning: expected output not found, "
+              f"metadata not embedded: {output}")
         return
     try:
         embed_png_metadata(output, prompt, negative_prompt, model, seed, params)
     except OSError as e:
-        print(f"dtgen: warning: failed to embed metadata: {e}", file=sys.stderr)
+        warn(f"dtgen: warning: failed to embed metadata: {e}")
 
 
 if __name__ == "__main__":

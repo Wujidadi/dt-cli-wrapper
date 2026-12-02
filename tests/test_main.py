@@ -313,7 +313,7 @@ class TestMainGeneration:
         kinds = [k for k, _ in parse_chunks(out.read_bytes())]
         assert kinds == [b"IHDR", b"eXIf", b"iTXt", b"IDAT", b"IEND"]
         assert env.run.commands[0][-1] == str(out)
-        assert capsys.readouterr().err == f"dtgen: writing output to {out}\n"
+        assert capsys.readouterr().err.endswith(f"dtgen: writing output to {out}\n")
 
     def test_embed_metadata_false_skips(self, env):
         env.run.write = make_png()
@@ -428,3 +428,61 @@ class TestMainInterrogate:
         fake_interrogator("a cat")
         (env.params / "p.toml").write_text('model = "m"\n[interrogator]\npreset = "tags"\n')
         _dry_run_noisy(env, capsys, "-P", "p", "-I", "photo.png", "--interrogate-once", "-s", "1")
+
+
+class TestWarn:
+    def test_plain_when_not_a_terminal(self, mod, capsys):
+        mod.warn("dtgen: warning: x")
+        assert capsys.readouterr().err == "dtgen: warning: x\n"
+
+    def test_yellow_on_a_terminal(self, mod, capsys, monkeypatch):
+        monkeypatch.delenv("NO_COLOR", raising=False)
+        monkeypatch.setattr(mod.sys.stderr, "isatty", lambda: True)
+        mod.warn("dtgen: warning: x")
+        assert capsys.readouterr().err == "\033[38;2;255;255;0mdtgen: warning: x\033[0m\n"
+
+    def test_no_color_disables_color(self, mod, capsys, monkeypatch):
+        monkeypatch.setenv("NO_COLOR", "1")
+        monkeypatch.setattr(mod.sys.stderr, "isatty", lambda: True)
+        mod.warn("dtgen: warning: x")
+        assert capsys.readouterr().err == "dtgen: warning: x\n"
+
+
+class TestPrintParameters:
+    def test_lists_every_parameter(self, env, capsys):
+        env.run.write = make_png(4, 4)
+        (env.params / "p.toml").write_text(
+            'model = "m"\nsteps = 2\nwidth = 64\nheight = 64\n'
+            '[config]\nsampler = 1\nloras = []\n[options]\noffline = true\n')
+        env.main("-P", "p", "-p", "hello", "-n", "neg", "-s", "9", "-i", "in.png")
+        err = capsys.readouterr().err
+        assert err.splitlines()[:5] == [
+            "dtgen: model = m",
+            "dtgen: parameter file = p",
+            "dtgen: prompt source = --prompt",
+            f"dtgen: output = {env.root / '1700000000-9.png'}",
+            "dtgen: parameters:",
+        ]
+        for line in ("  image = in.png", "  negative_prompt = neg", "  steps = 2",
+                     "  width = 64", "  seed = 9", "  config.sampler = 1",
+                     "  config.loras = []", "  options.offline = True"):
+            assert line in err.splitlines()
+
+    def test_minimal_run_without_parameter_file(self, env, capsys):
+        env.run.write = make_png(4, 4)
+        env.main("-m", "m", "-p", "hello", "-s", "1")
+        err = capsys.readouterr().err
+        assert "parameter file" not in err
+        assert "negative_prompt" not in err
+
+    @pytest.mark.parametrize("kwargs, params, expected", [
+        (dict(prompt="x"), {}, "--prompt"),
+        (dict(prompt_file="a/b"), {}, "a/b"),
+        (dict(interrogate="<image>"), {}, "interrogation"),
+        (dict(), {"prompt": "x"}, "parameter file"),
+        (dict(), {}, "prompts/default.txt"),
+        (dict(prompt="x", enhance="p"), {}, "--prompt + enhancement"),
+        (dict(prompt="x", enhance_instruction="i"), {}, "--prompt + enhancement"),
+    ])
+    def test_prompt_source(self, mod, make_args, kwargs, params, expected):
+        assert mod.describe_prompt_source(make_args(**kwargs), params) == expected
