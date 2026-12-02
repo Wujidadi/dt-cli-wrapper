@@ -41,7 +41,7 @@ def make_args():
             interrogate=None, interrogate_preset=None, interrogate_instruction=None,
             interrogate_provider=None, interrogate_model=None, interrogate_language=None,
             interrogate_explicit=False, interrogate_once=False, interrogate_only=False,
-            image=None, model=None, seed=None, output=None, dry_run=False,
+            image=None, model=None, size=None, seed=None, output=None, dry_run=False,
         )
         defaults.update(overrides)
         return SimpleNamespace(**defaults)

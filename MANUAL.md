@@ -1,6 +1,6 @@
 # dtgen User Manual
 
-> Last updated: 2026-09-08T19:42:16+08:00
+> Last updated: 2026-12-02T15:38:05+08:00
 
 `dtgen` is a wrapper for `draw-things-cli generate`:\
 generation parameters are centralized in TOML files, the prompt and output path come from the command line (or the prompt is reconstructed from an image), and everything else (model resolution, recommended settings, the actual generation) is left to `draw-things-cli`.
@@ -95,6 +95,7 @@ dtgen -P example -p "test" --dry-run
 | `--interrogate-once`        |       | Interrogate once and proceed, no interactive loop              |
 | `--interrogate-only`        |       | Print the reconstructed prompt to stdout, skip generation      |
 | `--model <model>`           | `-m`  | Model; overrides the parameter file; required without one      |
+| `--size <WxH>`              |       | Output size, multiples of 64; overrides `width` / `height`     |
 | `--seed <n>`                | `-s`  | Random seed; overrides the parameter file; random when omitted |
 | `--output <dir>`            | `-o`  | Output directory; created when missing; default: current dir   |
 | `--dry-run`                 |       | Print the command without executing it                         |
@@ -258,8 +259,10 @@ a failure on a later round keeps the previous prompt and asks again.
 - The reconstructed prompt is the bare prompt;\
   `prompt_prefix` / `prompt_suffix` are joined afterwards, and the negative prompt is never touched.
 
-## Seed and Output File Name
+## Size, Seed and Output File Name
 
+- `--size <WxH>` (e.g. `--size 1088x1472`, case-insensitive `x`) replaces both `width` and `height` of the parameter file;\
+  each side must be a positive multiple of 64.
 - Seed precedence: `--seed` > `seed` in the parameter file > randomly generated.\
   A randomly generated seed is still passed to `draw-things-cli` explicitly, so results are always reproducible.
 - `--output` is always treated as a directory;\

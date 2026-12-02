@@ -184,6 +184,23 @@ offline = true
         ]
         assert (env.root / "out").is_dir()
 
+    def test_size_overrides_parameter_file(self, env, capsys):
+        (env.params / "p.toml").write_text('model = "a"\nwidth = 448\nheight = 448\n')
+        cmd = _dry_run(env, capsys, "-P", "p", "-p", "x", "-s", "1", "--size", "1088x1472")
+        assert cmd[cmd.index("--width") + 1] == "1088"
+        assert cmd[cmd.index("--height") + 1] == "1472"
+
+    def test_size_without_parameter_file(self, env, capsys):
+        cmd = _dry_run(env, capsys, "-m", "m", "-p", "x", "-s", "1", "--size", "512X768")
+        assert cmd[cmd.index("--width") + 1] == "512"
+        assert cmd[cmd.index("--height") + 1] == "768"
+
+    @pytest.mark.parametrize("value", ["1280", "axb", "1000x1024", "0x64", "64x0"])
+    def test_invalid_size_dies(self, env, capsys, value):
+        with pytest.raises(SystemExit):
+            _dry_run(env, capsys, "-m", "m", "-p", "x", "--size", value)
+        assert "--size" in capsys.readouterr().err
+
     def test_cli_overrides_parameter_file(self, env, capsys):
         (env.params / "p.toml").write_text('model = "a"\nseed = 1\nnegative_prompt = "x"\n')
         (env.prompts / "n.txt").write_text("from file")

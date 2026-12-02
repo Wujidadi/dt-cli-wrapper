@@ -11,6 +11,7 @@
 import argparse
 import json
 import random
+import re
 import shlex
 import struct
 import subprocess
@@ -93,6 +94,16 @@ XMP_TEMPLATE = """<x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="XMP Core 6.0.0">
 def die(message):
     print(f"dtgen: {message}", file=sys.stderr)
     sys.exit(1)
+
+
+def parse_size(value):
+    match = re.fullmatch(r"(\d+)[xX](\d+)", value)
+    if not match:
+        die(f"--size must look like <width>x<height>, got: {value}")
+    width, height = int(match[1]), int(match[2])
+    if width % 64 or height % 64 or not width or not height:
+        die(f"--size width and height must be positive multiples of 64, got: {value}")
+    return {"width": width, "height": height}
 
 
 def resolve_named_path(value, base_dir, default_ext):
@@ -573,6 +584,9 @@ def main():
     parser.add_argument("--model", "-m",
                         help="model (overrides the parameter file; required when "
                              "no parameter file is used)")
+    parser.add_argument("--size", metavar="<WxH>",
+                        help="output size such as 1280x1280, multiples of 64 "
+                             "(overrides width and height in the parameter file)")
     parser.add_argument("--seed", "-s", type=int,
                         help="random seed (overrides the parameter file; "
                              "randomly generated when neither specifies one)")
@@ -587,6 +601,8 @@ def main():
     args = parser.parse_args(argv)
 
     params = load_parameters(args.parameter_file) if args.parameter_file else {}
+    if args.size is not None:
+        params = {**params, **parse_size(args.size)}
 
     if args.prompt is not None and args.prompt_file is not None:
         die("--prompt and --prompt-file are mutually exclusive")
