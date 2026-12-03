@@ -4,7 +4,7 @@ negative_prompt = "錯誤的肢體, 多餘的肢體, 超過兩隻手, 超過兩�
 
 width = 1024
 height = 1024
-steps = 10
+steps = 12
 cfg = 1.0
 strength = 1.0
 
@@ -30,4 +30,4 @@ controls = []
 
 [[config.loras]]
 file = "kromoss_8_steps_dmd2_lora_lora_f16.ckpt"
-weight = 0.75
+weight = 0.6
